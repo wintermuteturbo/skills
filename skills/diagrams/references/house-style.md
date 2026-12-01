@@ -1,6 +1,6 @@
 # House style
 
-Every diagram has the same look, so a reader learns it once: white boxes, grey lines, one accent colour for data, and arrows that run at right angles. The look comes from a header copied into each diagram and from three kinds of box.
+Every diagram has the same look, so a reader learns it once: blue boxes for the parts of the system, a purple cylinder for each store, grey dashed boxes for systems someone else runs, green for the one box a diagram is about, grey lines, and arrows that run at right angles. The look comes from a class on every box, and from a header copied into each diagram.
 
 ## The header
 
@@ -10,36 +10,45 @@ Copy [../assets/house-theme.yaml](../assets/house-theme.yaml) to the top of the 
 | --- | --- |
 | `title` | The diagram's title. GitHub draws it above the picture. |
 | `layout: elk` | Places boxes in layers and runs arrows at right angles with fewer crossings. A viewer without ELK is expected to draw the default layout instead. |
-| `theme: base` and `themeVariables` | Replace Mermaid's default colours with the neutral base. |
+| `theme: base` and `themeVariables` | Replace Mermaid's default colours with the neutral base, where the viewer keeps the header. |
 | `flowchart` | Straight arrow segments and enough room between layers for arrow labels. |
 
 Do not add a `fontFamily`. In our test Mermaid fell back to a serif face when it could not find the font.
 
-## Three kinds of box
+## Three kinds of box, and a focus
 
 | Kind | What it is | Write it as | Look |
 | --- | --- | --- | --- |
-| part | A piece of the system being described | `id("label"):::part` | White, grey border, rounded |
-| store | Where data rests: a database, a queue, a bucket, a cache | `id[("label")]:::store` | Blue cylinder |
-| external | A system someone else runs | `id("label"):::external` | Grey fill, dashed border |
+| part | A piece of the system being described | `id("label"):::part` | Blue fill, blue border, rounded |
+| store | Where data rests: a database, a queue, a bucket, a cache | `id[("label")]:::store` | Purple cylinder |
+| external | A system someone else runs | `id("label"):::external` | Grey fill, dashed grey border |
+| focus | The one box the title is about, when there is one; at most one per diagram | `:::focus` in place of its kind's class | Green fill, green border; the box keeps its shape |
 
-Put these three lines at the end of every flowchart:
+Put these four lines at the end of every flowchart and state diagram:
 
 ```text
-classDef part fill:#ffffff,stroke:#57606a,stroke-width:1.25px,color:#1f2328
-classDef store fill:#ddf4ff,stroke:#0969da,stroke-width:2px,color:#1f2328
+classDef part fill:#ddf4ff,stroke:#0969da,stroke-width:1.5px,color:#1f2328
+classDef store fill:#fbefff,stroke:#8250df,stroke-width:2px,color:#1f2328
 classDef external fill:#f6f8fa,stroke:#8c959f,stroke-width:1.25px,stroke-dasharray:4 3,color:#1f2328
+classDef focus fill:#dafbe1,stroke:#1a7f37,stroke-width:2px,color:#1f2328
 ```
 
-A label has the name the code uses in bold, and at most one more line with the fact a reader needs:
+A label has the name the code uses on its first line, and at most one more line, after `<br>`, with the fact a reader needs:
 
 ```text
-S("<b>scheduler.py</b><br>cron, every 15 minutes"):::part
+S("scheduler.py<br>cron, every 15 minutes"):::part
 ```
+
+`<br>` is the only HTML a label may hold. A viewer that draws labels as plain SVG text prints every other tag as text, so `<b>scheduler.py</b>` shows its tags in, for one, the Claude desktop app's Markdown preview. Mermaid's own bold, a Markdown string such as ``"`**scheduler.py**`"``, is no way round it: the render script splits that box in two. `check.py` reports any tag but `<br>`.
 
 Colour never carries meaning alone. A store is also a cylinder, and an external system also says so in its label or in the key.
 
-The three classes are written for flowcharts. Sequence, state and other types take the header and nothing more.
+The look lives in these classes, not in the header. Some viewers drop the header's `config` and draw in their own theme: the Claude desktop app's Markdown preview keeps only the title. A class travels with its box, so every box carries one:
+
+- in a flowchart, the class of its kind;
+- in a state diagram, `part` for every state, or `focus` for the one the title is about. Add the four lines and `class A, B part` at the end; the start and end dots take no class.
+
+Sequence, entity-relationship and class diagrams take the header and nothing more, and draw in the viewer's theme. `check.py` reports a box or a state without a class.
 
 ## Two kinds of arrow
 
@@ -69,11 +78,15 @@ Put boxes that belong together in a group: `subgraph ours["reminders/ (our code)
 
 Do not set a `direction` inside a group. In our test with the default layout it made arrows attach to the group's frame.
 
+Leave a group unstyled, in the viewer's theme. A `style` line can fill it, but the group's title keeps the theme's text colour, so a light fill hides the title on a dark page.
+
 ## The key
 
 Mermaid draws no key, and a drawn one took a third of the picture in our test. Write the key as one sentence under the diagram:
 
-> Blue is the database, the grey box is run by someone else, and dashed arrows leave our system.
+> The cylinder is the database, the dashed box is run by someone else, and dashed arrows leave our system.
+
+Name the shape or the border before the colour. On a dark page the white and grey fills look alike; the cylinder and the dashed border don't.
 
 Name only the kinds this diagram uses.
 
@@ -120,12 +133,12 @@ config:
 ---
 flowchart LR
     subgraph ours["reminders/ (our code)"]
-        S("<b>scheduler.py</b><br>cron, every 15 minutes"):::part
-        W("<b>worker.py</b><br>any number of workers"):::part
-        D("<b>digest.py</b><br>cron, daily at 07:00 UTC"):::part
+        S("scheduler.py<br>cron, every 15 minutes"):::part
+        W("worker.py<br>any number of workers"):::part
+        D("digest.py<br>cron, daily at 07:00 UTC"):::part
     end
-    DB[("<b>database</b><br>shared state")]:::store
-    M("<b>mail provider</b><br>external"):::external
+    DB[("database<br>shared state")]:::store
+    M("mail provider<br>external"):::external
 
     S -->|inserts reminders and jobs| DB
     W -->|claims due jobs, updates reminders| DB
@@ -133,10 +146,11 @@ flowchart LR
     W -.->|sends reminder emails to customers| M
     D -.->|sends the digest to finance| M
 
-    classDef part fill:#ffffff,stroke:#57606a,stroke-width:1.25px,color:#1f2328
-    classDef store fill:#ddf4ff,stroke:#0969da,stroke-width:2px,color:#1f2328
+    classDef part fill:#ddf4ff,stroke:#0969da,stroke-width:1.5px,color:#1f2328
+    classDef store fill:#fbefff,stroke:#8250df,stroke-width:2px,color:#1f2328
     classDef external fill:#f6f8fa,stroke:#8c959f,stroke-width:1.25px,stroke-dasharray:4 3,color:#1f2328
+    classDef focus fill:#dafbe1,stroke:#1a7f37,stroke-width:2px,color:#1f2328
 ```
 
-Blue is the database, the grey box is run by someone else, and dashed arrows leave our system.
+The cylinder is the database, the dashed box is run by someone else, and dashed arrows leave our system.
 ````

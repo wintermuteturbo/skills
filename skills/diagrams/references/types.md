@@ -36,6 +36,7 @@ A reader who needs two levels gets two diagrams: the overview first, then the de
 
 - Many boxes side by side at one level: left to right, `flowchart LR`.
 - A deep chain of steps: top down, `flowchart TD`.
+- A chain that `render.mjs` says is over 1,000 pixels wide: top down, so the picture fits a doc column.
 
 Keep the one direction through the whole diagram. An arrow that runs back against it should be a real loop in the system.
 

@@ -9,7 +9,7 @@ compatibility: The check script needs Python 3. The render script needs Node 18 
 
 Write each diagram once, as Mermaid text in the house style. People look at the picture drawn from that text, and agents read the text itself.
 
-A diagram kept as an image is redrawn by hand every time the system changes, and an agent gets nothing from it but its alt text. A Mermaid block is cheap to write and to change, GitHub draws it, and one script turns the same block into an SVG where nothing draws it. So there is one thing to maintain, and no picture can drift from what agents read.
+A diagram kept as an image is redrawn by hand every time the system changes, and an agent gets nothing from it but its alt text. A Mermaid block is cheap to write and to change, and one script turns it into an SVG picture that looks the same in every viewer. So there is one thing to maintain, and the picture is redrawn from it by the script, never by hand.
 
 ## Glossary
 
@@ -91,12 +91,13 @@ flowchart LR
     S -.->|is drawn by| G
     S -.->|is read as text by| A
 
-    classDef part fill:#ffffff,stroke:#57606a,stroke-width:1.25px,color:#1f2328
-    classDef store fill:#ddf4ff,stroke:#0969da,stroke-width:2px,color:#1f2328
+    classDef part fill:#ddf4ff,stroke:#0969da,stroke-width:1.5px,color:#1f2328
+    classDef store fill:#fbefff,stroke:#8250df,stroke-width:2px,color:#1f2328
     classDef external fill:#f6f8fa,stroke:#8c959f,stroke-width:1.25px,stroke-dasharray:4 3,color:#1f2328
+    classDef focus fill:#dafbe1,stroke:#1a7f37,stroke-width:2px,color:#1f2328
 ```
 
-Blue is the source, grey boxes are readers outside the skill, and dashed arrows leave it. Everything a reader sees starts from the one block the writer edits.
+The cylinder is the source, dashed boxes are readers outside the skill, and dashed arrows leave it. Everything a reader sees starts from the one block the writer edits.
 
 ## When the picture cannot be made
 

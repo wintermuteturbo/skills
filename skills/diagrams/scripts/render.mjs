@@ -16,6 +16,8 @@
 // not be drawn, 3 beautiful-mermaid is not installed.
 //
 // What the script changes on the way:
+//   - every box with a class is painted from its classDef, since the renderer
+//     colours flowchart boxes only
 //   - the header block (--- ... ---) is removed, because the renderer rejects it;
 //     its title is kept as the SVG's <title> and printed for the caption
 //   - the renderer's web-font import is removed, so the picture never calls out
@@ -108,6 +110,57 @@ async function loadRenderer() {
 
 const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// The renderer applies classDef colours to flowcharts only; a state diagram's
+// boxes come out uncoloured. Paint every classed box from its classDef, found by
+// the data-id the renderer puts on each node, so all types share one look.
+function classesIn(source) {
+  const defs = {};
+  const classOf = {};
+  for (const raw of source.split('\n')) {
+    const line = raw.trim().replace(/;$/, '');
+    let match = line.match(/^classDef\s+([\w-]+)\s+(.+)$/);
+    if (match) {
+      defs[match[1]] = Object.fromEntries(
+        match[2].split(',').map((pair) => pair.split(':').map((part) => part.trim())),
+      );
+      continue;
+    }
+    match = line.match(/^class\s+(.+?)\s+([\w-]+)$/);
+    if (match) {
+      for (const id of match[1].split(',')) classOf[id.trim()] = match[2];
+      continue;
+    }
+    for (const found of line.matchAll(/([A-Za-z0-9_][\w.-]*):::([\w-]+)/g)) classOf[found[1]] = found[2];
+  }
+  return { defs, classOf };
+}
+
+function setAttribute(attributes, name, value) {
+  const pattern = new RegExp(`\\s${name}="[^"]*"`);
+  return pattern.test(attributes)
+    ? attributes.replace(pattern, ` ${name}="${value}"`)
+    : `${attributes} ${name}="${value}"`;
+}
+
+function paintClasses(source, svg) {
+  const { defs, classOf } = classesIn(source);
+  return svg.replace(/(<g class="node" data-id="([^"]+)"[^>]*>)([\s\S]*?)(<\/g>)/g, (all, open, id, inner, close) => {
+    const style = defs[classOf[id]];
+    if (!style) return all;
+    const painted = inner
+      .replace(/<(rect|path|polygon|ellipse|circle)\b([^>]*?)\s*(\/?)>/g, (shape, tag, attributes, slash) => {
+        let result = attributes;
+        if (style.fill) result = setAttribute(result, 'fill', style.fill);
+        if (style.stroke) result = setAttribute(result, 'stroke', style.stroke);
+        if (style['stroke-width']) result = setAttribute(result, 'stroke-width', style['stroke-width']);
+        if (style['stroke-dasharray']) result = setAttribute(result, 'stroke-dasharray', style['stroke-dasharray']);
+        return `<${tag}${result} ${slash}>`;
+      })
+      .replace(/(<text\b[^>]*?)\sfill="[^"]*"/g, (text, start) => (style.color ? `${start} fill="${style.color}"` : text));
+    return open + painted + close;
+  });
+}
+
 const args = parseArgs(process.argv.slice(2));
 const inputPath = resolve(args.input);
 let text;
@@ -150,6 +203,7 @@ try {
 }
 
 svg = svg.replace(/^\s*@import url\('https:\/\/fonts\.googleapis\.com[^\n]*\n/gm, '');
+svg = paintClasses(body, svg);
 if (title) svg = svg.replace(/(<svg\b[^>]*>)/, `$1<title>${escapeXml(title)}</title>`);
 
 const stem = basename(inputPath, extname(inputPath));
@@ -160,3 +214,7 @@ writeFileSync(outPath, svg);
 
 console.log(`wrote ${outPath} (${Buffer.byteLength(svg)} bytes)`);
 console.log(title ? `title, for the caption and the alt text: ${title}` : 'no title in the header: write the caption by hand');
+const width = Number(svg.match(/viewBox="[\d.-]+ [\d.-]+ ([\d.]+)/)?.[1] ?? 0);
+if (width > 1000) {
+  console.log(`the picture is ${Math.round(width)} pixels wide, so a Markdown column shrinks it: turn the flow top down or shorten the arrow labels`);
+}
