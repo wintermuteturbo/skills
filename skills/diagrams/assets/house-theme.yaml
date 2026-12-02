@@ -11,8 +11,8 @@ config:
     primaryBorderColor: "#8c959f"
     lineColor: "#6e7781"
     edgeLabelBackground: "#ffffff"
-    clusterBkg: "#f6f8fa"
-    clusterBorder: "#d0d7de"
+    clusterBkg: "#ffffff"
+    clusterBorder: "#8c959f"
     titleColor: "#1f2328"
   flowchart:
     curve: linear

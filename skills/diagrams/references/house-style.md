@@ -1,6 +1,6 @@
 # House style
 
-Every diagram has the same look, so a reader learns it once: blue boxes for the parts of the system, a purple cylinder for each store, grey dashed boxes for systems someone else runs, green for the one box a diagram is about, grey lines, and arrows that run at right angles. The look comes from a class on every box, and from a header copied into each diagram.
+Every diagram has the same look, so a reader learns it once: blue boxes for the parts of the system, a purple cylinder for each store, grey boxes for systems someone else runs, green for the one box a diagram is about, grey lines, and arrows that run at right angles. The look comes from a class on every box, and from a header copied into each diagram.
 
 ## The header
 
@@ -21,7 +21,7 @@ Do not add a `fontFamily`. In our test Mermaid fell back to a serif face when it
 | --- | --- | --- | --- |
 | part | A piece of the system being described | `id("label"):::part` | Blue fill, blue border, rounded |
 | store | Where data rests: a database, a queue, a bucket, a cache | `id[("label")]:::store` | Purple cylinder |
-| external | A system someone else runs | `id("label"):::external` | Grey fill, dashed grey border |
+| external | A system someone else runs | `id("label"):::external` | Grey fill, grey border |
 | focus | The one box the title is about, when there is one; at most one per diagram | `:::focus` in place of its kind's class | Green fill, green border; the box keeps its shape |
 
 Put these four lines at the end of every flowchart and state diagram:
@@ -29,7 +29,7 @@ Put these four lines at the end of every flowchart and state diagram:
 ```text
 classDef part fill:#ddf4ff,stroke:#0969da,stroke-width:1.5px,color:#1f2328
 classDef store fill:#fbefff,stroke:#8250df,stroke-width:2px,color:#1f2328
-classDef external fill:#f6f8fa,stroke:#8c959f,stroke-width:1.25px,stroke-dasharray:4 3,color:#1f2328
+classDef external fill:#f6f8fa,stroke:#8c959f,stroke-width:1.25px,color:#1f2328
 classDef focus fill:#dafbe1,stroke:#1a7f37,stroke-width:2px,color:#1f2328
 ```
 
@@ -78,15 +78,15 @@ Put boxes that belong together in a group: `subgraph ours["reminders/ (our code)
 
 Do not set a `direction` inside a group. In our test with the default layout it made arrows attach to the group's frame.
 
-Leave a group unstyled, in the viewer's theme. A `style` line can fill it, but the group's title keeps the theme's text colour, so a light fill hides the title on a dark page.
+The header gives a group a white fill and a grey border, as the render script draws it. Add no `style` line to a group: where a viewer drops the header, the group's title keeps the theme's text colour, and a fill set by `style` would hide it on a dark page.
 
 ## The key
 
 Mermaid draws no key, and a drawn one took a third of the picture in our test. Write the key as one sentence under the diagram:
 
-> The cylinder is the database, the dashed box is run by someone else, and dashed arrows leave our system.
+> The cylinder is the database, the grey box is the mail provider, which someone else runs, and dashed arrows leave our system.
 
-Name the shape or the border before the colour. On a dark page the white and grey fills look alike; the cylinder and the dashed border don't.
+Say in words what each colour stands for, and name who runs the grey boxes. On a dark page the fills look alike, so the key, not the colour, carries the meaning.
 
 Name only the kinds this diagram uses.
 
@@ -97,7 +97,7 @@ The render script draws with `beautiful-mermaid`. Tested with version 1.1.3:
 | In the source | In the SVG | What to do |
 | --- | --- | --- |
 | The header and its title | Removed; the title becomes the file's `<title>` | Write the title as the caption and the alt text |
-| The dashed border of an external box | Drawn solid; the grey fill stays | Say "external" in the label or the key |
+| A group | Drawn with its title in a header band; a Mermaid viewer draws the title alone | Nothing |
 | Corner radius set in a class | Ignored | Use the rounded shape `( )`, as the table above does |
 | The font | The reader's system font | Nothing |
 | The grey label colour in a phase view | Labels keep their normal colour; the grey arrows stay grey | Nothing |
@@ -122,8 +122,8 @@ config:
     primaryBorderColor: "#8c959f"
     lineColor: "#6e7781"
     edgeLabelBackground: "#ffffff"
-    clusterBkg: "#f6f8fa"
-    clusterBorder: "#d0d7de"
+    clusterBkg: "#ffffff"
+    clusterBorder: "#8c959f"
     titleColor: "#1f2328"
   flowchart:
     curve: linear
@@ -148,9 +148,9 @@ flowchart LR
 
     classDef part fill:#ddf4ff,stroke:#0969da,stroke-width:1.5px,color:#1f2328
     classDef store fill:#fbefff,stroke:#8250df,stroke-width:2px,color:#1f2328
-    classDef external fill:#f6f8fa,stroke:#8c959f,stroke-width:1.25px,stroke-dasharray:4 3,color:#1f2328
+    classDef external fill:#f6f8fa,stroke:#8c959f,stroke-width:1.25px,color:#1f2328
     classDef focus fill:#dafbe1,stroke:#1a7f37,stroke-width:2px,color:#1f2328
 ```
 
-The cylinder is the database, the dashed box is run by someone else, and dashed arrows leave our system.
+The cylinder is the database, the grey box is the mail provider, which someone else runs, and dashed arrows leave our system.
 ````

@@ -130,7 +130,13 @@ function classesIn(source) {
       for (const id of match[1].split(',')) classOf[id.trim()] = match[2];
       continue;
     }
-    for (const found of line.matchAll(/([A-Za-z0-9_][\w.-]*):::([\w-]+)/g)) classOf[found[1]] = found[2];
+    // `id("label"):::kind`: drop labels and shapes so the class sits next to its id.
+    let bare = line.replace(/"[^"]*"/g, '');
+    for (let before = ''; before !== bare; ) {
+      before = bare;
+      bare = bare.replace(/\[[^\[\]]*\]|\([^()]*\)|\{[^{}]*\}/g, '');
+    }
+    for (const found of bare.matchAll(/([A-Za-z0-9_][\w.-]*):::([\w-]+)/g)) classOf[found[1]] = found[2];
   }
   return { defs, classOf };
 }

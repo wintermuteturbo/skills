@@ -66,8 +66,8 @@ config:
     primaryBorderColor: "#8c959f"
     lineColor: "#6e7781"
     edgeLabelBackground: "#ffffff"
-    clusterBkg: "#f6f8fa"
-    clusterBorder: "#d0d7de"
+    clusterBkg: "#ffffff"
+    clusterBorder: "#8c959f"
     titleColor: "#1f2328"
   flowchart:
     curve: linear
@@ -93,11 +93,11 @@ flowchart LR
 
     classDef part fill:#ddf4ff,stroke:#0969da,stroke-width:1.5px,color:#1f2328
     classDef store fill:#fbefff,stroke:#8250df,stroke-width:2px,color:#1f2328
-    classDef external fill:#f6f8fa,stroke:#8c959f,stroke-width:1.25px,stroke-dasharray:4 3,color:#1f2328
+    classDef external fill:#f6f8fa,stroke:#8c959f,stroke-width:1.25px,color:#1f2328
     classDef focus fill:#dafbe1,stroke:#1a7f37,stroke-width:2px,color:#1f2328
 ```
 
-The cylinder is the source, dashed boxes are readers outside the skill, and dashed arrows leave it. Everything a reader sees starts from the one block the writer edits.
+The cylinder is the source, grey boxes are readers outside the skill, and dashed arrows leave it. Everything a reader sees starts from the one block the writer edits.
 
 ## When the picture cannot be made
 
