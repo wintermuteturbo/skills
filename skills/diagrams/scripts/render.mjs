@@ -11,6 +11,8 @@
 //
 // Needs Node 18 or later and the npm package `beautiful-mermaid`, found from this
 // script's folder or from the folder you run it in. The script installs nothing.
+// A block diagram (`block-beta`) needs no package: blocks.mjs, beside this
+// script, draws it with the placement its source gives.
 //
 // Exit codes: 0 done, 1 bad arguments or unreadable input, 2 the diagram could
 // not be drawn, 3 beautiful-mermaid is not installed.
@@ -20,8 +22,19 @@
 //     colours flowchart boxes only
 //   - the header block (--- ... ---) is removed, because the renderer rejects it;
 //     its title is kept as the SVG's <title> and printed for the caption
+//   - the whole Mermaid source, header included, is stored in the SVG in
+//     <metadata id="mermaid-source">, so the file alone gives an agent the diagram;
+//     viewers draw nothing from it
 //   - the renderer's web-font import is removed, so the picture never calls out
 //     to the network; text falls back to the reader's system font
+//   - brackets inside a quoted label, as in A("API (api-server)"), are passed to
+//     the renderer as character codes and put back in the picture, because the
+//     renderer ends a label at its first closing bracket
+//   - an invisible link, A ~~~ B, is drawn as a plain line so the layout uses it,
+//     then that line is taken out of the picture: the renderer has no invisible link
+//   - an arrow that crosses a group's edge inside another group is moved to where
+//     ELK put it: the renderer draws it as if its points were relative to the whole
+//     picture, when ELK gives them relative to the group that holds both ends
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
@@ -108,6 +121,120 @@ async function loadRenderer() {
   );
 }
 
+// Brackets in a quoted label become character codes the renderer passes through as
+// text; restoreBrackets turns them back into brackets in the finished SVG.
+const BRACKETS = { '(': 40, ')': 41, '[': 91, ']': 93, '{': 123, '}': 125 };
+function protectBrackets(body) {
+  return body.replace(/"([^"\n]*)"/g, (all, inner) =>
+    '"' + inner.replace(/[()[\]{}]/g, (ch) => `#${BRACKETS[ch]};`) + '"');
+}
+function restoreBrackets(svg) {
+  const back = Object.fromEntries(Object.entries(BRACKETS).map(([ch, code]) => [String(code), ch]));
+  return svg.replace(/#(40|41|91|93|123|125);/g, (all, code) => back[code]);
+}
+
+// `A ~~~ B` and `A & B ~~~ C`: returns the body with each ~~~ drawn as ---, and the
+// pairs of ids those lines join, so they can be taken out of the picture.
+function invisibleLinks(body) {
+  const pairs = [];
+  const lines = body.split('\n').map((raw) => {
+    if (!/~{3,}/.test(raw) || /^\s*%%/.test(raw)) return raw;
+    const bare = raw.replace(/"[^"]*"/g, '""');
+    const sides = bare.trim().split(/\s*~{3,}\s*/).map((side) =>
+      side.split('&').map((part) => part.trim().match(/^[\w-]+/)?.[0]).filter(Boolean));
+    for (let i = 0; i + 1 < sides.length; i += 1) {
+      for (const from of sides[i]) for (const to of sides[i + 1]) pairs.push([from, to]);
+    }
+    return raw.replace(/~{3,}/g, '---');
+  });
+  return { body: lines.join('\n'), pairs };
+}
+function dropInvisible(svg, pairs) {
+  let result = svg;
+  for (const [from, to] of pairs) {
+    const line = new RegExp(`\\s*<polyline class="edge" data-from="${from}" data-to="${to}" data-style="solid" ` +
+      `data-arrow-start="false" data-arrow-end="false" points="[^"]*"[^>]*/>`);
+    result = result.replace(line, '');
+  }
+  return result;
+}
+
+// The group each box or group sits in, read as the renderer reads the source: a box
+// belongs to the group where its id first appears.
+function groupParents(body) {
+  const parent = new Map();
+  const stack = [];
+  for (const raw of body.split('\n')) {
+    let line = raw.trim();
+    if (!line || line.startsWith('%%')) continue;
+    const sub = line.match(/^subgraph\s+([\w-]+)/);
+    if (sub) {
+      if (!parent.has(sub[1])) parent.set(sub[1], stack.at(-1) ?? null);
+      stack.push(sub[1]);
+      continue;
+    }
+    if (/^end\s*$/.test(line)) {
+      stack.pop();
+      continue;
+    }
+    if (/^(flowchart|graph|classDef|class|style|linkStyle|click|direction|accTitle|accDescr)\b/.test(line)) continue;
+    line = line.replace(/"[^"]*"/g, '').replace(/\|[^|]*\|/g, '').replace(/:::[\w-]+/g, '');
+    for (let before = ''; before !== line; ) {
+      before = line;
+      line = line.replace(/\[[^\[\]]*\]|\([^()]*\)|\{[^{}]*\}/g, '');
+    }
+    for (const id of line.match(/[A-Za-z_][\w-]*/g) ?? []) {
+      if (!parent.has(id)) parent.set(id, stack.at(-1) ?? null);
+    }
+  }
+  return parent;
+}
+
+function moveNestedEdges(svg, body) {
+  // With a `direction` inside a group the renderer lays groups out apart and
+  // places these arrows itself; leave that case alone.
+  if (/^\s*direction\s/m.test(body)) return svg;
+  const parent = groupParents(body);
+  const groups = new Set([...body.matchAll(/^\s*subgraph\s+([\w-]+)/gm)].map((m) => m[1]));
+  const origin = {};
+  for (const m of svg.matchAll(/<g class="subgraph" data-id="([^"]+)"[^>]*>\s*<rect x="([\d.-]+)" y="([\d.-]+)"/g)) {
+    origin[m[1]] = [Number(m[2]), Number(m[3])];
+  }
+  const ancestors = (id) => {
+    const found = [];
+    for (let at = parent.get(id) ?? null; at; at = parent.get(at) ?? null) found.push(at);
+    return found;
+  };
+  const shiftFor = (from, to) => {
+    // The renderer lays out an arrow between two boxes of the same group inside
+    // that group, and places it right.
+    if (!groups.has(from) && !groups.has(to) && parent.get(from) && parent.get(from) === parent.get(to)) return null;
+    const theirs = new Set(ancestors(to));
+    const holder = ancestors(from).find((group) => theirs.has(group));
+    return holder && origin[holder] ? origin[holder] : null;
+  };
+  let result = svg.replace(/<polyline class="edge" data-from="([^"]+)" data-to="([^"]+)"([^>]*?)points="([^"]*)"/g,
+    (all, from, to, middle, points) => {
+      const shift = shiftFor(from, to);
+      if (!shift) return all;
+      const moved = points.split(' ').map((pair) => {
+        const [x, y] = pair.split(',').map(Number);
+        return `${x + shift[0]},${y + shift[1]}`;
+      }).join(' ');
+      return `<polyline class="edge" data-from="${from}" data-to="${to}"${middle}points="${moved}"`;
+    });
+  result = result.replace(/(<g class="edge-label" data-from="([^"]+)" data-to="([^"]+)"[^>]*>)([\s\S]*?)(<\/g>)/g,
+    (all, open, from, to, inner, close) => {
+      const shift = shiftFor(from, to);
+      if (!shift) return all;
+      const moved = inner
+        .replace(/\b(x)="([\d.-]+)"/g, (m, name, value) => `x="${Number(value) + shift[0]}"`)
+        .replace(/\b(y)="([\d.-]+)"/g, (m, name, value) => `y="${Number(value) + shift[1]}"`);
+      return open + moved + close;
+    });
+  return result;
+}
+
 const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // The renderer applies classDef colours to flowcharts only; a state diagram's
@@ -167,6 +294,16 @@ function paintClasses(source, svg) {
   });
 }
 
+// The source goes in a CDATA section, so it reads as written; a "]]>" in it is split
+// across two sections, the one sequence CDATA cannot hold.
+function withSource(svg, source) {
+  const cdata = source.trim().replace(/]]>/g, ']]]]><![CDATA[>');
+  const element = `<metadata id="mermaid-source"><![CDATA[\n${cdata}\n]]></metadata>`;
+  return /<\/title>/.test(svg)
+    ? svg.replace(/<\/title>/, `</title>${element}`)
+    : svg.replace(/(<svg\b[^>]*>)/, `$1${element}`);
+}
+
 const args = parseArgs(process.argv.slice(2));
 const inputPath = resolve(args.input);
 let text;
@@ -189,12 +326,46 @@ const header = source.match(/^\s*---\s*\n([\s\S]*?)\n---\s*\n/);
 const titleLine = header ? header[1].match(/^title:\s*(.+?)\s*$/m) : null;
 const title = titleLine ? titleLine[1].replace(/^["']|["']$/g, '') : '';
 const body = header ? source.slice(header[0].length) : source;
+const stem = basename(inputPath, extname(inputPath));
+const outPath = args.out
+  ? resolve(args.out)
+  : join(dirname(inputPath), isMarkdown ? `${stem}-${args.block}.svg` : `${stem}.svg`);
+
+const kind = body.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('%%'))?.split(/\s/)[0] ?? '';
+if (kind === 'block-beta' || kind === 'block') {
+  const blocks = await import(pathToFileURL(join(dirname(new URL(import.meta.url).pathname), 'blocks.mjs')).href);
+  if (args.ascii) {
+    try {
+      process.stdout.write(blocks.outlineBlocks(body) + '\n');
+    } catch (error) {
+      fail(2, `could not read the block diagram:\n${error.message}`);
+    }
+    process.exit(0);
+  }
+  let drawn;
+  try {
+    drawn = blocks.drawBlocks(body, title);
+  } catch (error) {
+    fail(2, `could not draw the block diagram:\n${error.message}`);
+  }
+  drawn.svg = withSource(drawn.svg, source);
+  writeFileSync(outPath, drawn.svg);
+  console.log(`wrote ${outPath} (${Buffer.byteLength(drawn.svg)} bytes)`);
+  console.log(title ? `title, for the caption and the alt text: ${title}` : 'no title in the header: write the caption by hand');
+  console.log(`${drawn.width} x ${drawn.height} pixels; ${drawn.boxes} boxes, ${drawn.groups} blocks, ${drawn.arrows} arrows; boxes cover ${Math.round(drawn.fill * 100)}% of the picture`);
+  if (drawn.width > 1000) console.log('wider than 1000 pixels: a page column will shrink the text; use fewer columns');
+  if (drawn.fill < 0.3) console.log('under 30% of the picture is boxes: look for empty cells, a tall neighbour or a wide span to move');
+  process.exit(0);
+}
+
+const invisible = invisibleLinks(body);
+const drawable = protectBrackets(invisible.body);
 
 const renderer = await loadRenderer();
 
 if (args.ascii) {
   try {
-    process.stdout.write(renderer.renderMermaidASCII(body) + '\n');
+    process.stdout.write(renderer.renderMermaidASCII(drawable) + '\n');
   } catch (error) {
     fail(2, `could not draw the diagram: ${error.message ?? error}`);
   }
@@ -203,19 +374,16 @@ if (args.ascii) {
 
 let svg;
 try {
-  svg = renderer.renderMermaidSVG(body, HOUSE);
+  svg = renderer.renderMermaidSVG(drawable, HOUSE);
 } catch (error) {
   fail(2, `could not draw the diagram: ${error.message ?? error}`);
 }
 
 svg = svg.replace(/^\s*@import url\('https:\/\/fonts\.googleapis\.com[^\n]*\n/gm, '');
-svg = paintClasses(body, svg);
+svg = paintClasses(body, restoreBrackets(dropInvisible(moveNestedEdges(svg, invisible.body), invisible.pairs)));
 if (title) svg = svg.replace(/(<svg\b[^>]*>)/, `$1<title>${escapeXml(title)}</title>`);
+svg = withSource(svg, source);
 
-const stem = basename(inputPath, extname(inputPath));
-const outPath = args.out
-  ? resolve(args.out)
-  : join(dirname(inputPath), isMarkdown ? `${stem}-${args.block}.svg` : `${stem}.svg`);
 writeFileSync(outPath, svg);
 
 console.log(`wrote ${outPath} (${Buffer.byteLength(svg)} bytes)`);

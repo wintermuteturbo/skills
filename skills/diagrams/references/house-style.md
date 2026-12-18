@@ -33,7 +33,7 @@ classDef external fill:#f6f8fa,stroke:#8c959f,stroke-width:1.25px,color:#1f2328
 classDef focus fill:#dafbe1,stroke:#1a7f37,stroke-width:2px,color:#1f2328
 ```
 
-A label has the name the code uses on its first line, and at most one more line, after `<br>`, with the fact a reader needs:
+A label has the name the code uses on its first line, and at most one more line, after `<br>`, with the fact a reader needs. A recreation keeps the lines the original picture has:
 
 ```text
 S("scheduler.py<br>cron, every 15 minutes"):::part
@@ -74,11 +74,46 @@ The numbers count the arrows from 0 in the order the block writes them. Because 
 
 ## Groups
 
-Put boxes that belong together in a group: `subgraph ours["reminders/ (our code)"]` up to `end`. Group by what the reader already knows, such as a repository, a deployable or a team.
+Put boxes that belong together in a group: `subgraph ours["reminders/ (our code)"]` up to `end`. Group by what the reader already knows, such as a repository, a deployable or a team. Groups may nest, one `subgraph` inside another, as a recreation needs when the picture draws boxes inside boxes. An arrow may start or end at a group's id, which draws one arrow to the whole group instead of one per box.
 
-Do not set a `direction` inside a group. In our test with the default layout it made arrows attach to the group's frame.
+An invisible link, `A ~~~ B`, draws nothing and only places `B` after `A`. Use it to keep a layout the reader expects, such as the rows of a grid in a recreation, never to hide a real connection. It needs no label, and `check.py` does not count it as an arrow.
+
+Do not set a `direction` inside a group. With Mermaid's default layout it made arrows attach to the group's frame, and in the render script it makes ELK lay out each group apart, so lines between groups come out tangled. To put boxes in a group on several rows, use invisible links instead.
+
+Brackets inside a quoted label, as in `A("API (api-server)")`, are fine: the render script keeps them, although the renderer it uses would cut the label at the first `)`.
 
 The header gives a group a white fill and a grey border, as the render script draws it. Add no `style` line to a group: where a viewer drops the header, the group's title keeps the theme's text colour, and a fill set by `style` would hide it on a dark page.
+
+## Block diagrams
+
+A block diagram places every box where you write it. Write it top to bottom, row by row:
+
+- `columns N` sets how many columns the enclosing block has, and its boxes fill the rows left to right. Without it, all of them sit in one row.
+- `ID["Name<br>fact<br>fact"]:2` is a box two columns wide. A box with one line is drawn as a chip, centred. With more, the first line is the box's name, in bold, and the rest are facts, left-aligned.
+- `block:ID["Title<br>subtitle"]` up to `end` is a group, with a frame and a title. A `block` with no title only arranges what is inside it: use one to stack two boxes beside a tall neighbour.
+- `space` leaves a cell empty. Move a box rather than leave a hole.
+- Arrows are written as in a flowchart, with the label in quotes between the two halves: `A -- "HTTPS" --> B`, `A -- "USB" --- B` for a line with no head, `A <-. "syncs with" .-> B` for a dashed line with a head at each end. An arrow may start or end at a block's id.
+- Classes go on `class A, B part` lines; a block diagram has no `A:::part`. `style tools stroke:none` draws a group's title with no frame, for a group whose frame would hold mostly empty space.
+
+How the render script draws it:
+
+- The boxes in a row share the row's height. A group given more width than it needs spreads it over its columns, so the grid stays even. One-line chips sit closer together, in equal columns.
+- An arrow between neighbours runs straight across the gap between them. Between boxes that are not neighbours it bends once, through the gap between their rows. The gap widens to fit the arrow's label. Two arrows from one box to two boxes below share their path, like a bus.
+- An arrow is never routed around a box. Place the boxes so that every arrow joins neighbours.
+- The font is Helvetica, then Arial, and text widths are estimated from Helvetica, so no browser is needed.
+
+Mermaid's own drawing of a block diagram, in GitHub or in a Confluence Mermaid app, shows no group titles and sizes boxes loosely. A block diagram therefore always goes out as the drawn picture, with its source beside it.
+
+## Steering a flowchart's layout
+
+In a flowchart the layout engine, ELK, places the boxes. What moves them, as the render script and Mermaid both use it:
+
+- **A line puts its two ends in different rows.** Two boxes joined by a line are never side by side in a top-down flow. The box written first in the line goes higher.
+- **Two groups joined by a line are stacked**, one above the other, never side by side. When they must sit side by side, write a block diagram.
+- **A box with no lines goes to the top row of its group.**
+- **A label takes a row of its own.** A box reached by a labelled line sits a row lower than one reached by an unlabelled or invisible line.
+- **Four lines between two pairs of boxes in two rows always cross.** Break the square: reverse one line so one box moves up a row.
+- **Grids come from invisible links.** `A & B & C ~~~ D & E & F` inside a group draws two rows of three.
 
 ## The key
 

@@ -14,9 +14,14 @@ Every diagram is checked for:
 A flowchart or a state diagram is also checked for a box without a class,
 which a viewer that drops the header would draw in its own theme.
 
-A flowchart is also checked for:
-  - arrows without a label
-  - more than 9 boxes or 12 arrows
+A block diagram (block-beta) is checked for arrows without a label, boxes
+without a class and lines it cannot read, and its boxes and arrows are counted.
+It has no size guide: its placement keeps a larger diagram readable.
+
+A flowchart is also checked for arrows without a label. Its boxes and arrows
+are counted, and a count over the size guide (9 boxes, 12 arrows) is reported
+as a note, never as a finding: a new diagram that size is worth splitting, and
+a recreation of an existing picture keeps every box the picture has.
 
 Other diagram types get the first three checks only, and the report says so.
 
@@ -32,8 +37,9 @@ A line it cannot read is reported, never guessed at.
 import re
 import sys
 
-MAX_BOXES = 9
-MAX_ARROWS = 12
+# The size guide for a new diagram. Over it is a note, not a finding.
+GUIDE_BOXES = 9
+GUIDE_ARROWS = 12
 
 FENCE = re.compile(r"^\s*```+\s*mermaid\s*$")
 FENCE_END = re.compile(r"^\s*```+\s*$")
@@ -53,6 +59,8 @@ LINK = re.compile(
     r"|<?(?:-{2,}|={2,}|-\.+-)>?"
     r")\s*(?:\|(?P<pipe>[^|]*)\|)?\s*"
 )
+# An invisible link, `A ~~~ B`: it places boxes and draws nothing.
+INVISIBLE = re.compile(r"\s*~{3,}\s*")
 MARK = "§"  # stands for "some text was here"
 # An HTML tag in a label. Only <br> is drawn by every Mermaid viewer we have
 # seen; others, such as <b>, are printed as text where labels are plain SVG text.
@@ -131,6 +139,15 @@ def check_flowchart(lines, first_line):
         line = clean(line.rstrip(";"))
         if not line:
             continue
+        if INVISIBLE.search(line):
+            # `A ~~~ B` only places boxes: count them, not the link.
+            sides = [ids_in(side) for side in INVISIBLE.split(line)]
+            if any(ids is None for ids in sides):
+                unread.append(number)
+            else:
+                for ids in sides:
+                    boxes.update(ids)
+            continue
         links = [m for m in LINK.finditer(line) if m.group(0).strip()]
         if not links:
             ids = ids_in(line)
@@ -176,6 +193,46 @@ def unclassed_states(lines):
     return sorted(states - classed)
 
 
+BLOCK_EDGE = re.compile(r'^([A-Za-z_]\w*)\s*(<?[-=.]{2,}(?:\s*"[^"]*"\s*[-=.]{2,})?>?)\s*([A-Za-z_]\w*)$')
+BLOCK_ITEM = re.compile(r'\s*(space(?::\d+)?|[A-Za-z_]\w*(?:\[\(|\(\[|\(\(|\[|\()?(?:\s*"[^"]*"\s*|[^\s"\[\]()]*)?(?:\)\]|\]\)|\)\)|\]|\))?(?::\d+)?)(?=\s|$)')
+BLOCK_SKIP = re.compile(r'^(columns\b|end$|classDef\b|style\b|%%|block(-beta)?$|block:|block\[)')
+
+
+def check_blocks(lines, first_line):
+    """Count boxes and arrows in a block diagram; find unlabelled arrows,
+    unclassed boxes and lines that cannot be read."""
+    boxes, arrows, unlabeled, unread, classed = [], 0, [], [], set()
+    for offset, raw in enumerate(lines):
+        line = raw.strip()
+        number = first_line + offset
+        if not line or BLOCK_SKIP.match(line):
+            continue
+        m = re.match(r"^class\s+(.+?)\s+[\w-]+\s*;?$", line)
+        if m:
+            classed.update(part.strip() for part in m.group(1).split(","))
+            continue
+        m = BLOCK_EDGE.match(line)
+        if m:
+            arrows += 1
+            if '"' not in m.group(2):
+                unlabeled.append(number)
+            continue
+        rest, found = line, []
+        while rest:
+            item = BLOCK_ITEM.match(rest)
+            if not item or not item.group(1):
+                found = None
+                break
+            found.append(item.group(1))
+            rest = rest[item.end():].lstrip()
+        if found is None:
+            unread.append(number)
+            continue
+        boxes.extend(re.match(r"[A-Za-z_]\w*", f).group(0) for f in found if not f.startswith("space"))
+    unclassed = [b for b in boxes if b not in classed]
+    return len(boxes), arrows, unlabeled, unread, unclassed
+
+
 def check(label, first_line, source):
     findings, notes = [], []
     header = HEADER.match(source)
@@ -203,15 +260,24 @@ def check(label, first_line, source):
         notes.append("%d boxes, %d arrows" % (boxes, arrows))
         for number in unlabeled:
             findings.append("line %d: an arrow has no label" % number)
-        if boxes > MAX_BOXES:
-            findings.append("%d boxes, more than %d: split into an overview and details" % (boxes, MAX_BOXES))
-        if arrows > MAX_ARROWS:
-            findings.append("%d arrows, more than %d: split into an overview and details" % (arrows, MAX_ARROWS))
+        if boxes > GUIDE_BOXES or arrows > GUIDE_ARROWS:
+            notes.append("over the size guide of %d boxes and %d arrows: fine for a recreation; "
+                         "for a new diagram, consider a split or phase views" % (GUIDE_BOXES, GUIDE_ARROWS))
         for number in unread:
             findings.append("line %d: could not be read, so it was not counted" % number)
         if unclassed:
             findings.append("no class on %s: a viewer that drops the header draws it in its own theme; give it part, store or external"
                             % ", ".join(unclassed))
+    elif kind in ("block-beta", "block"):
+        start = next(i for i, l in enumerate(lines) if l.strip() and not l.strip().startswith("%%"))
+        boxes, arrows, unlabeled, unread, unclassed = check_blocks(lines[start + 1:], body_line + start + 1)
+        notes.append("block diagram: %d boxes, %d arrows; render it to see its size and how much of it the boxes cover" % (boxes, arrows))
+        for number in unlabeled:
+            findings.append("line %d: an arrow has no label" % number)
+        for number in unread:
+            findings.append("line %d: could not be read, so it was not counted" % number)
+        if unclassed:
+            findings.append("no class on %s: give it part, store or external on a `class` line" % ", ".join(unclassed))
     elif kind == "stateDiagram-v2" or kind == "stateDiagram":
         unclassed = unclassed_states(lines)
         notes.append("type %s: the title, the header, label tags and classes are checked" % kind)
