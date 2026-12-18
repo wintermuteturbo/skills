@@ -391,7 +391,10 @@ function route(edge) {
     }
     if (!aUp) points.reverse();
     const from = points[0];
-    const edgeY = from[1];
+    // An arrow can start on a box inside a group; keep its label in the gap
+    // between the rows, off that group's border.
+    const top = g.rowY[k - 1] + g.rh[k - 1];
+    const edgeY = Math.min(Math.max(from[1], top), g.rowY[k]);
     labelAt = { x: from[0] + 6, y: (edgeY + mid) / 2, anchor: 'start' };
   } else {
     const aLeft = gap.ca === gap.left;
